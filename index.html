@@ -1,0 +1,628 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>CCER沼气发电项目减排量计算器 (奶牛专用版 - 方法学严格对标版)</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        body { font-family: 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif; background-color: #f3f4f6; }
+        .input-group label { display: block; font-size: 0.875rem; font-weight: 500; color: #374151; margin-bottom: 0.25rem; }
+        .input-group input, .input-group select { width: 100%; padding: 0.5rem; border: 1px solid #d1d5db; border-radius: 0.375rem; font-size: 0.875rem; }
+        .input-group input:focus, .input-group select:focus { outline: none; border-color: #3b82f6; ring: 2px solid #93c5fd; }
+        .input-group input:disabled, .input-group select:disabled { background-color: #e5e7eb; cursor: not-allowed; color: #9ca3af; }
+        .result-card { background: white; padding: 1.5rem; border-radius: 0.5rem; box-shadow: 0 1px 3px 0 rgba(0, 0, 0, 0.1); }
+        th, td { padding: 0.75rem; text-align: center; border-bottom: 1px solid #e5e7eb; font-size: 0.875rem; }
+        th { background-color: #f9fafb; font-weight: 600; color: #374151; }
+        input[type="number"] { width: 100%; min-width: 60px; }
+        .section-title { font-size: 1.125rem; font-weight: 700; color: #111827; margin-bottom: 1rem; border-left: 4px solid #3b82f6; padding-left: 0.5rem; }
+        .badge { display: inline-block; padding: 0.2rem 0.5rem; border-radius: 0.25rem; font-size: 0.75rem; font-weight: 600; }
+        
+        /* Toggle Switch */
+        .toggle-checkbox:checked { right: 0; border-color: #68D391; }
+        .toggle-checkbox:checked + .toggle-label { background-color: #68D391; }
+    </style>
+</head>
+<body class="p-6">
+
+    <div class="max-w-7xl mx-auto">
+        <!-- Header -->
+        <header class="mb-8 text-center">
+            <h1 class="text-3xl font-bold text-gray-800">CCER 农业废弃物(沼气发电)减排量计算器</h1>
+            <p class="text-gray-500 mt-2">基于方法学 CCER-15-002-V01 | 适用：奶牛粪便原料 + 无火炬</p>
+            <div class="mt-3 space-x-2">
+                <span class="badge bg-green-100 text-green-800">VS取小值校验 (公式3/4)</span>
+                <span class="badge bg-blue-100 text-blue-800">工艺参数精确匹配 (附录B/D)</span>
+                <span class="badge bg-purple-100 text-purple-800">支持直接输入CM值</span>
+            </div>
+        </header>
+
+        <!-- Global Configuration -->
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-6 mb-6">
+            <!-- Left: Project Info -->
+            <div class="bg-white p-6 rounded-lg shadow">
+                <h2 class="section-title">1. 项目基础信息</h2>
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                    <!-- Grid Emission Factor Section -->
+                    <div class="col-span-2 bg-purple-50 p-3 rounded border border-purple-100">
+                        <div class="flex justify-between items-center mb-2">
+                            <label class="text-purple-800 font-bold">区域电网排放因子 (CM)</label>
+                            <div class="flex items-center">
+                                <span class="text-xs mr-2 text-purple-600">输入模式:</span>
+                                <select id="cm_input_mode" onchange="toggleCMMode()" class="text-xs p-1 border rounded text-purple-700 font-bold">
+                                    <option value="calc">标准模式 (输入 OM/BM)</option>
+                                    <option value="direct">简单模式 (直接输入 CM)</option>
+                                </select>
+                            </div>
+                        </div>
+
+                        <!-- Mode 1: OM/BM Inputs -->
+                        <div id="mode_calc_area" class="grid grid-cols-2 gap-4 transition-all">
+                            <div class="input-group">
+                                <label>电量边际 (OM)</label>
+                                <input type="number" id="ef_om" value="0.7500" step="0.0001" oninput="updateCM()">
+                            </div>
+                            <div class="input-group">
+                                <label>容量边际 (BM)</label>
+                                <input type="number" id="ef_bm" value="0.3900" step="0.0001" oninput="updateCM()">
+                            </div>
+                        </div>
+
+                        <!-- Mode 2: Direct CM Input -->
+                        <div id="mode_direct_area" class="hidden">
+                            <div class="input-group">
+                                <label>组合边际排放因子 (CM)</label>
+                                <input type="number" id="ef_cm_direct" value="0.5700" step="0.0001" oninput="updateCM()">
+                                <p class="text-xs text-gray-500 mt-1">如果您只有"平均排放因子"或已知的CM值，请在此直接输入。</p>
+                            </div>
+                        </div>
+
+                        <div class="mt-2 text-xs text-purple-700 flex justify-between items-center border-t border-purple-200 pt-2">
+                            <span id="cm_formula_desc">权重: OM(0.5) + BM(0.5)</span>
+                            <span class="font-bold bg-white px-2 py-1 rounded shadow-sm">
+                                最终采用 CM = <span id="display_cm">0.5700</span> tCO₂/MWh
+                            </span>
+                        </div>
+                    </div>
+
+                    <div class="input-group">
+                        <label>电网输配电损失率 (%)</label>
+                        <input type="number" id="tdl" value="5.0" step="0.1">
+                    </div>
+                    <div class="input-group">
+                        <label>粪污年运输总量 (吨)</label>
+                        <input type="number" id="trans_mass" value="50000" placeholder="年累积量">
+                    </div>
+                    <div class="input-group col-span-2">
+                        <label>单车次往返运输距离 (km)</label>
+                        <input type="number" id="trans_dist" value="20">
+                    </div>
+                </div>
+            </div>
+
+            <!-- Right: Methodology Config -->
+            <div class="bg-white p-6 rounded-lg shadow">
+                <h2 class="section-title">2. 关键工艺参数 (项目后处理)</h2>
+                <div class="grid grid-cols-1 gap-4">
+                    <!-- Storage Type -->
+                    <div class="input-group bg-blue-50 p-3 rounded border border-blue-100">
+                        <label class="text-blue-800 flex justify-between">
+                            <span>沼渣沼液后处理 - 储存方式</span>
+                            <span class="text-xs bg-blue-200 text-blue-800 px-2 py-0.5 rounded">影响 CH₄ & N₂O</span>
+                        </label>
+                        <select id="digestat_storage_type" onchange="updateCoverOption()">
+                            <option value="liquid_storage">沼渣沼液储存 (Liquid/Residue Storage)</option>
+                            <option value="open_lagoon">开放式厌氧塘 (Open Anaerobic Lagoon)</option>
+                            <option value="solid_storage">固体粪污贮存 (Solid Storage)</option>
+                        </select>
+                        <p class="text-xs text-blue-600 mt-1" id="storage_hint">默认工艺，支持覆盖选项。</p>
+                    </div>
+
+                    <!-- Coverage -->
+                    <div class="input-group bg-yellow-50 p-3 rounded border border-yellow-100">
+                        <label class="text-yellow-800 font-bold flex justify-between">
+                            <span>★ 沼渣沼液储存是否有覆盖？</span>
+                            <span class="text-xs bg-yellow-200 text-yellow-800 px-2 py-0.5 rounded">影响 N₂O</span>
+                        </label>
+                        <select id="is_covered">
+                            <option value="no">无覆盖 (默认) - 氨挥发 50%</option>
+                            <option value="yes">有覆盖 (如黑膜/罐体) - 氨挥发 5%</option>
+                        </select>
+                        <p class="text-xs text-yellow-600 mt-1" id="cover_hint">该选项仅适用于"沼渣沼液储存"工艺。</p>
+                    </div>
+                    
+                    <div class="grid grid-cols-2 gap-4">
+                        <div class="input-group">
+                            <label>厌氧罐VS去除率 (%)</label>
+                            <input type="number" id="r_vs" value="80" placeholder="默认80">
+                        </div>
+                        <div class="input-group">
+                            <label>甲烷 GWP 值</label>
+                            <input type="number" value="28" readonly class="bg-gray-100 cursor-not-allowed">
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Monthly Data Input -->
+        <div class="bg-white p-6 rounded-lg shadow mb-6 overflow-x-auto">
+            <h2 class="section-title">3. 月度运行数据录入</h2>
+            <table class="w-full min-w-[1000px]">
+                <thead>
+                    <tr>
+                        <th class="w-16">月份</th>
+                        <th class="w-20">天数</th>
+                        <th>月均气温<br>(℃)</th>
+                        <th>奶牛存栏<br>(头)</th>
+                        <th>沼气产量<br>(m³, 标况)</th>
+                        <th>甲烷浓度<br>(%)</th>
+                        <th>上网电量<br>(MWh)</th>
+                        <th>下网(自用)电量<br>(MWh)</th>
+                    </tr>
+                </thead>
+                <tbody id="monthly-inputs">
+                    <!-- JS will populate rows here -->
+                </tbody>
+            </table>
+        </div>
+
+        <!-- Calculate Button -->
+        <div class="flex justify-center mb-8">
+            <button onclick="calculate()" class="bg-green-600 hover:bg-green-700 text-white font-bold py-3 px-10 rounded-full shadow-lg transform transition hover:scale-105 text-lg flex items-center">
+                <svg class="w-6 h-6 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 7h6m0 10v-3m-3 3h.01M9 17h.01M9 14h.01M12 14h.01M15 11h.01M12 11h.01M9 11h.01M7 21h10a2 2 0 002-2V5a2 2 0 00-2-2H7a2 2 0 00-2 2v14a2 2 0 002 2z"></path></svg>
+                开始严格核算
+            </button>
+        </div>
+
+        <!-- Results Section -->
+        <div id="results-area" class="hidden">
+            <h2 class="section-title">4. 核算结果</h2>
+            
+            <!-- Summary Cards -->
+            <div class="grid grid-cols-1 md:grid-cols-3 gap-6 mb-8">
+                <div class="result-card border-l-4 border-green-500">
+                    <h3 class="text-gray-500 text-sm uppercase">总减排量 (ER)</h3>
+                    <div class="mt-2 flex items-baseline">
+                        <span class="text-4xl font-extrabold text-green-600" id="res_total_er">0</span>
+                        <span class="ml-2 text-gray-500">tCO₂e</span>
+                    </div>
+                </div>
+                <div class="result-card border-l-4 border-blue-500">
+                    <h3 class="text-gray-500 text-sm uppercase">基准线排放 (BE)</h3>
+                    <div class="mt-2 flex items-baseline">
+                        <span class="text-3xl font-bold text-blue-600" id="res_total_be">0</span>
+                        <span class="ml-2 text-gray-500">tCO₂e</span>
+                    </div>
+                    <p class="text-xs text-gray-400 mt-2">强制采用液体贮存基准</p>
+                </div>
+                <div class="result-card border-l-4 border-red-500">
+                    <h3 class="text-gray-500 text-sm uppercase">项目排放 (PE)</h3>
+                    <div class="mt-2 flex items-baseline">
+                        <span class="text-3xl font-bold text-red-600" id="res_total_pe">0</span>
+                        <span class="ml-2 text-gray-500">tCO₂e</span>
+                    </div>
+                    <p class="text-xs text-gray-400 mt-2">含泄露、后处理及运输</p>
+                </div>
+            </div>
+
+            <!-- Detailed Breakdown -->
+            <div class="grid grid-cols-1 lg:grid-cols-2 gap-8 mb-8">
+                <!-- Baseline Details -->
+                <div class="bg-white p-6 rounded-lg shadow">
+                    <h3 class="font-bold text-gray-700 mb-4 border-b pb-2">基准线排放明细 (Baseline)</h3>
+                    <ul class="space-y-3 text-sm">
+                        <li class="flex justify-between">
+                            <span>1. 粪便管理甲烷排放 (BE_CH4):</span>
+                            <span class="font-mono font-bold" id="res_be_ch4">0.00</span>
+                        </li>
+                        <li class="flex justify-between text-gray-500 text-xs pl-4">
+                            <span>(已执行 VS"取小值"风控逻辑)</span>
+                        </li>
+                        <li class="flex justify-between">
+                            <span>2. 粪便管理 N₂O 排放 (BE_N2O):</span>
+                            <span class="font-mono font-bold" id="res_be_n2o">0.00</span>
+                        </li>
+                        <li class="flex justify-between text-gray-500 text-xs pl-4">
+                            <span>(基准线EF=0, 挥发率=48%)</span>
+                        </li>
+                        <li class="flex justify-between">
+                            <span>3. 替代电力减排 (BE_EG):</span>
+                            <span class="font-mono font-bold text-green-600" id="res_be_elec">0.00</span>
+                        </li>
+                        <li class="flex justify-between text-gray-500 text-xs pl-4">
+                            <span id="res_cm_display">(CM = 0.5×OM + 0.5×BM)</span>
+                        </li>
+                    </ul>
+                </div>
+
+                <!-- Project Details -->
+                <div class="bg-white p-6 rounded-lg shadow">
+                    <h3 class="font-bold text-gray-700 mb-4 border-b pb-2">项目排放明细 (Project)</h3>
+                    <ul class="space-y-3 text-sm">
+                        <li class="flex justify-between">
+                            <span>1. 物理泄漏 (PE_AD):</span>
+                            <span class="font-mono font-bold" id="res_pe_leak">0.00</span>
+                        </li>
+                        <li class="flex justify-between text-gray-500 text-xs pl-4">
+                            <span>(固定为产气量的 1%)</span>
+                        </li>
+                        <li class="flex justify-between">
+                            <span>2. 沼渣沼液后处理 CH₄ (PE_CH4):</span>
+                            <span class="font-mono font-bold" id="res_pe_ch4">0.00</span>
+                        </li>
+                        <li class="flex justify-between text-gray-500 text-xs pl-4">
+                            <span id="res_mcf_type_display">(受工艺MCF影响)</span>
+                        </li>
+                        <li class="flex justify-between">
+                            <span>3. 沼渣沼液后处理 N₂O (PE_N2O):</span>
+                            <span class="font-mono font-bold" id="res_pe_n2o">0.00</span>
+                        </li>
+                        <li class="flex justify-between text-gray-500 text-xs pl-4">
+                            <span id="res_n2o_param_display">(受工艺EF及挥发率影响)</span>
+                        </li>
+                        <li class="flex justify-between">
+                            <span>4. 电力消耗排放 (PE_EC):</span>
+                            <span class="font-mono font-bold" id="res_pe_ec">0.00</span>
+                        </li>
+                        <li class="flex justify-between">
+                            <span>5. 运输排放 (PE_Trans):</span>
+                            <span class="font-mono font-bold" id="res_pe_trans">0.00</span>
+                        </li>
+                    </ul>
+                </div>
+            </div>
+
+            <!-- VS Check Table -->
+            <div class="bg-white p-6 rounded-lg shadow overflow-x-auto">
+                <h3 class="font-bold text-gray-700 mb-4 border-b pb-2">VS计算逻辑校验 (Volatile Solids Check)</h3>
+                <p class="text-xs text-gray-500 mb-2">根据方法学6.3.1，每月VS总量必须取 [存栏计算值] 与 [沼气反推值] 中的较小者。</p>
+                <table class="w-full min-w-[600px] text-xs">
+                    <thead>
+                        <tr>
+                            <th>月份</th>
+                            <th>存栏理论VS (kg)</th>
+                            <th>沼气反推VS (kg)</th>
+                            <th>最终采用值 (kg)</th>
+                            <th>判定结果</th>
+                        </tr>
+                    </thead>
+                    <tbody id="vs-check-body">
+                    </tbody>
+                </table>
+            </div>
+        </div>
+
+        <div class="mt-8 text-center text-xs text-gray-400">
+            <p>本工具仅供估算，参数取值严格依据 CCER-15-002-V01 附录默认值。</p>
+        </div>
+    </div>
+
+    <script>
+        // --- 1. Methodology Constants (Appendix C & D) ---
+        const CONSTANTS = {
+            // Cow Characteristics (App C)
+            VS_excretion: 8.1, // kg VS/1000kg/day
+            N_excretion: 0.55, // kg N/1000kg/day
+            Weight: 485,       // kg
+            Bo: 0.24,          // m3 CH4/kg VS
+            
+            // Global Parameters
+            GWP_CH4: 28,       // AR5
+            GWP_N2O: 265,      // AR5
+            Rho_CH4: 0.00067,  // t/m3 (20C)
+            EF_Diff: 0.01,     // 1% leakage (Table 10A.11)
+            EF_CO2_Trans: 245, // g/t.km
+            EF_N2O_ID: 0.01,   // Indirect N2O EF
+            
+            // Baseline Fixed Values (Liquid Storage for Dairy - App D)
+            Baseline_N2O_Direct_EF: 0, 
+            Baseline_N_Volatilization: 0.48, 
+        };
+
+        // --- 2. MCF Lookup Tables (Appendix B) ---
+        // Temperature points
+        const MCF_Temps = [5, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28];
+        
+        // Baseline MCF (Liquid Storage)
+        const MCF_Baseline_Liquid = [0, 0.17, 0.19, 0.20, 0.22, 0.25, 0.27, 0.29, 0.32, 0.35, 0.39, 0.42, 0.46, 0.50, 0.55, 0.60, 0.65, 0.71, 0.78, 0.80];
+
+        // Project MCF Options & N2O Parameters
+        // Mapping Logic:
+        // liquid_storage -> "沼渣沼液储存" (Residue Storage)
+        // open_lagoon    -> "开放式厌氧塘" (Anaerobic Lagoon)
+        // solid_storage  -> "固体粪污贮存" (Solid Storage)
+        const Project_Config = {
+            'liquid_storage': {
+                mcf: MCF_Baseline_Liquid, // Same as baseline liquid
+                ef_n2o_d: 0.0006,         // App D: Residue Storage
+                f_gas_base: null,         // Determined by Cover Option (0.05 or 0.50)
+                allow_cover: true,
+                hint: "MCF中等，N₂O排放受覆盖影响极大"
+            },
+            'open_lagoon': {
+                mcf: [0, 0.66, 0.68, 0.70, 0.71, 0.73, 0.74, 0.75, 0.76, 0.77, 0.77, 0.78, 0.78, 0.78, 0.79, 0.79, 0.79, 0.79, 0.80, 0.80],
+                ef_n2o_d: 0,              // App D: Lagoon = 0
+                f_gas_base: 0.40,         // App D: Lagoon Dairy = 0.40
+                allow_cover: false,       // Methodology doesn't provide covered lagoon F_gas
+                hint: "MCF极高(甲烷排放大)，N₂O直接排放为0"
+            },
+            'solid_storage': {
+                // App B for Solid Storage: <=5:0, 10:0.02, 15:0.04, 25:0.05
+                // Interpolated to match the 20-point array structure roughly
+                mcf: [0, 0.02, 0.024, 0.028, 0.032, 0.036, 0.04, 0.041, 0.042, 0.043, 0.044, 0.045, 0.046, 0.047, 0.048, 0.049, 0.05, 0.05, 0.05, 0.05],
+                ef_n2o_d: 0.01,           // App D: Solid Storage Dairy = 0.01
+                f_gas_base: 0.30,         // App D: Solid Storage Dairy = 0.30
+                allow_cover: false,
+                hint: "MCF极低，但N₂O排放因子较高(0.01)"
+            }
+        };
+
+        // Linear Interpolation helper
+        function getMCF(temp, type) {
+            let mcfArray;
+            
+            // Fix: Check for 'baseline_liquid' explicitly BEFORE accessing Project_Config
+            if (type === 'baseline_liquid') {
+                mcfArray = MCF_Baseline_Liquid;
+            } else {
+                // Safety check
+                if (!Project_Config[type]) {
+                    console.error("Unknown storage type:", type);
+                    mcfArray = MCF_Baseline_Liquid; // Fallback
+                } else {
+                    mcfArray = Project_Config[type].mcf;
+                }
+            }
+
+            if (temp <= 5) return mcfArray[0];
+            if (temp >= 28) return mcfArray[mcfArray.length - 1];
+
+            let lowerIdx = -1;
+            for(let i=0; i<MCF_Temps.length; i++) {
+                if(MCF_Temps[i] <= temp) lowerIdx = i;
+                else break;
+            }
+            let upperIdx = lowerIdx + 1;
+            let t1 = MCF_Temps[lowerIdx];
+            let t2 = MCF_Temps[upperIdx];
+            let v1 = mcfArray[lowerIdx];
+            let v2 = mcfArray[upperIdx];
+            return v1 + (temp - t1) * (v2 - v1) / (t2 - t1);
+        }
+
+        function updateCoverOption() {
+            const type = document.getElementById('digestat_storage_type').value;
+            const coverSelect = document.getElementById('is_covered');
+            const coverHint = document.getElementById('cover_hint');
+            const storageHint = document.getElementById('storage_hint');
+            
+            const config = Project_Config[type];
+            storageHint.innerText = config.hint;
+
+            if (config.allow_cover) {
+                coverSelect.disabled = false;
+                coverHint.innerText = "该选项仅适用于'沼渣沼液储存'工艺。";
+                coverHint.classList.remove('text-gray-400');
+                coverHint.classList.add('text-yellow-600');
+            } else {
+                coverSelect.value = "no";
+                coverSelect.disabled = true;
+                coverHint.innerText = "所选工艺(氧化塘/固体储存)使用固定挥发比例，不适用此选项。";
+                coverHint.classList.remove('text-yellow-600');
+                coverHint.classList.add('text-gray-400');
+            }
+        }
+
+        // --- CM Input Mode Logic ---
+        function toggleCMMode() {
+            const mode = document.getElementById('cm_input_mode').value;
+            const calcArea = document.getElementById('mode_calc_area');
+            const directArea = document.getElementById('mode_direct_area');
+            const formulaDesc = document.getElementById('cm_formula_desc');
+
+            if (mode === 'calc') {
+                calcArea.classList.remove('hidden');
+                directArea.classList.add('hidden');
+                formulaDesc.innerText = "权重: OM(0.5) + BM(0.5)";
+            } else {
+                calcArea.classList.add('hidden');
+                directArea.classList.remove('hidden');
+                formulaDesc.innerText = "直接输入模式";
+            }
+            updateCM(); // Recalculate immediately
+        }
+
+        function updateCM() {
+            const mode = document.getElementById('cm_input_mode').value;
+            let cm = 0;
+
+            if (mode === 'calc') {
+                const om = parseFloat(document.getElementById('ef_om').value) || 0;
+                const bm = parseFloat(document.getElementById('ef_bm').value) || 0;
+                cm = 0.5 * om + 0.5 * bm;
+            } else {
+                cm = parseFloat(document.getElementById('ef_cm_direct').value) || 0;
+            }
+            
+            document.getElementById('display_cm').innerText = cm.toFixed(4);
+        }
+
+        function initTable() {
+            const tbody = document.getElementById('monthly-inputs');
+            const months = ["1月", "2月", "3月", "4月", "5月", "6月", "7月", "8月", "9月", "10月", "11月", "12月"];
+            const defaultDays = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
+            const demoStock = 1000;
+            const demoTemps = [2, 5, 10, 15, 20, 25, 28, 27, 22, 16, 10, 4];
+            const demoBiogas = 25000; 
+            
+            months.forEach((m, i) => {
+                const tr = document.createElement('tr');
+                tr.innerHTML = `
+                    <td class="font-bold text-gray-600">${m}</td>
+                    <td><input type="number" name="days" value="${defaultDays[i]}" class="text-center bg-gray-50 rounded"></td>
+                    <td><input type="number" name="temp" value="${demoTemps[i]}" placeholder="℃"></td>
+                    <td><input type="number" name="stock" value="${demoStock}" placeholder="头"></td>
+                    <td><input type="number" name="biogas" value="${demoBiogas}" placeholder="m³"></td>
+                    <td><input type="number" name="ch4_conc" value="60" placeholder="%"></td>
+                    <td><input type="number" name="elec_out" value="50" placeholder="MWh"></td>
+                    <td><input type="number" name="elec_in" value="5" placeholder="MWh"></td>
+                `;
+                tbody.appendChild(tr);
+            });
+            updateCoverOption(); // Init state
+            updateCM(); // Init CM display
+        }
+
+        function calculate() {
+            // --- 0. Grid Factor Calculation ---
+            const mode = document.getElementById('cm_input_mode').value;
+            let EF_grid = 0;
+            let ef_om = 0, ef_bm = 0; // For display logic
+
+            if (mode === 'calc') {
+                ef_om = parseFloat(document.getElementById('ef_om').value) || 0;
+                ef_bm = parseFloat(document.getElementById('ef_bm').value) || 0;
+                EF_grid = 0.5 * ef_om + 0.5 * ef_bm;
+                document.getElementById('res_cm_display').innerText = `(CM = 0.5×${ef_om.toFixed(2)} + 0.5×${ef_bm.toFixed(2)} = ${EF_grid.toFixed(4)})`;
+            } else {
+                EF_grid = parseFloat(document.getElementById('ef_cm_direct').value) || 0;
+                document.getElementById('res_cm_display').innerText = `(用户直接输入值 CM = ${EF_grid.toFixed(4)})`;
+            }
+
+            const TDL = (parseFloat(document.getElementById('tdl').value) || 0) / 100;
+            const Trans_Mass = parseFloat(document.getElementById('trans_mass').value) || 0;
+            const Trans_Dist = parseFloat(document.getElementById('trans_dist').value) || 0;
+            const R_VS_AD = (parseFloat(document.getElementById('r_vs').value) || 80) / 100;
+
+            // Project Methodology Logic
+            const Digestate_Type = document.getElementById('digestat_storage_type').value;
+            const Is_Covered = document.getElementById('is_covered').value;
+            const Config = Project_Config[Digestate_Type];
+            
+            // Determine Project F_gas (Volatilization Rate)
+            let Project_F_gas;
+            if (Config.allow_cover) {
+                // Liquid Storage: 0.05 if covered, 0.50 if not
+                Project_F_gas = (Is_Covered === 'yes') ? 0.05 : 0.50;
+            } else {
+                // Others: Fixed default
+                Project_F_gas = Config.f_gas_base;
+            }
+
+            const rows = document.querySelectorAll('#monthly-inputs tr');
+            const checkBody = document.getElementById('vs-check-body');
+            checkBody.innerHTML = '';
+            const months = ["1月", "2月", "3月", "4月", "5月", "6月", "7月", "8月", "9月", "10月", "11月", "12月"];
+
+            let Total_BE_CH4 = 0;
+            let Total_BE_N2O = 0;
+            let Total_BE_Elec = 0;
+            
+            let Total_PE_AD_Leak = 0;
+            let Total_PE_CH4_Treat = 0;
+            let Total_PE_N2O_Treat = 0;
+            let Total_PE_Elec = 0;
+            
+            rows.forEach((row, idx) => {
+                const inputs = row.querySelectorAll('input');
+                const days = parseFloat(inputs[0].value) || 0;
+                const temp = parseFloat(inputs[1].value) || 0;
+                const stock = parseFloat(inputs[2].value) || 0;
+                const biogas = parseFloat(inputs[3].value) || 0;
+                const ch4_conc = (parseFloat(inputs[4].value) || 0) / 100;
+                const elec_out = parseFloat(inputs[5].value) || 0;
+                const elec_in = parseFloat(inputs[6].value) || 0;
+
+                // --- 1. VS Logic (Strict Methodology Check) ---
+                const VS_stock = stock * CONSTANTS.VS_excretion * (CONSTANTS.Weight / 1000) * days;
+                const VS_back_calc = (biogas * ch4_conc) / CONSTANTS.Bo / R_VS_AD;
+                const VS_final = Math.min(VS_stock, VS_back_calc);
+                
+                // VS Check Table
+                const checkRow = document.createElement('tr');
+                const isBackCalc = VS_back_calc < VS_stock;
+                checkRow.innerHTML = `
+                    <td>${months[idx]}</td>
+                    <td class="text-gray-600">${VS_stock.toFixed(0)}</td>
+                    <td class="text-gray-600">${VS_back_calc.toFixed(0)}</td>
+                    <td class="font-bold ${isBackCalc ? 'text-blue-600' : 'text-green-600'}">${VS_final.toFixed(0)}</td>
+                    <td class="text-xs">${isBackCalc ? '沼气反推值更小 (采用)' : '存栏计算值更小 (采用)'}</td>
+                `;
+                checkBody.appendChild(checkRow);
+
+                // --- 2. Baseline Calculations ---
+                const N_load = stock * CONSTANTS.N_excretion * (CONSTANTS.Weight / 1000) * days;
+                
+                // Baseline CH4 (Eq 2) - Uses 'baseline_liquid' explicitly
+                const MCF_Base = getMCF(temp, 'baseline_liquid');
+                const BE_CH4_month = VS_final * CONSTANTS.Bo * MCF_Base * CONSTANTS.Rho_CH4 * CONSTANTS.GWP_CH4;
+                Total_BE_CH4 += BE_CH4_month;
+                
+                // Baseline N2O (Eq 8, 9, 10)
+                const BE_N2O_D = N_load * CONSTANTS.Baseline_N2O_Direct_EF; 
+                const BE_N2O_ID = (N_load * CONSTANTS.Baseline_N_Volatilization) * CONSTANTS.EF_N2O_ID;
+                const BE_N2O_month = (BE_N2O_D + BE_N2O_ID) * (44/28) * (1/1000) * CONSTANTS.GWP_N2O;
+                Total_BE_N2O += BE_N2O_month;
+                
+                // Baseline Electricity
+                const BE_Elec_month = elec_out * EF_grid;
+                Total_BE_Elec += BE_Elec_month;
+
+                // --- 3. Project Calculations ---
+
+                // AD Leakage (Formula 16)
+                const PE_Leak_month = (biogas * ch4_conc) * CONSTANTS.EF_Diff * CONSTANTS.Rho_CH4 * CONSTANTS.GWP_CH4;
+                Total_PE_AD_Leak += PE_Leak_month;
+
+                // Project Residue CH4 (Formula 17)
+                const VS_out = VS_final * (1 - R_VS_AD);
+                const MCF_Project = getMCF(temp, Digestate_Type);
+                const PE_CH4_month = VS_out * CONSTANTS.Bo * MCF_Project * CONSTANTS.Rho_CH4 * CONSTANTS.GWP_CH4;
+                Total_PE_CH4_Treat += PE_CH4_month;
+
+                // Project Residue N2O (Formula 18, 19, 20)
+                // Use strict matched parameters from Config
+                const PE_N2O_D = N_load * Config.ef_n2o_d;
+                const PE_N2O_ID = (N_load * Project_F_gas) * CONSTANTS.EF_N2O_ID;
+                const PE_N2O_month = (PE_N2O_D + PE_N2O_ID) * (44/28) * (1/1000) * CONSTANTS.GWP_N2O;
+                Total_PE_N2O_Treat += PE_N2O_month;
+
+                // Electricity Consumption
+                const EC_Grid = elec_in / (1 - TDL);
+                const PE_EC_month = EC_Grid * EF_grid;
+                Total_PE_Elec += PE_EC_month;
+            });
+
+            const PE_Trans = Trans_Dist * Trans_Mass * CONSTANTS.EF_CO2_Trans * 1e-6;
+
+            const Total_BE = Total_BE_CH4 + Total_BE_N2O + Total_BE_Elec;
+            const Total_PE = Total_PE_AD_Leak + Total_PE_CH4_Treat + Total_PE_N2O_Treat + Total_PE_Elec + PE_Trans;
+            const Total_ER = Total_BE - Total_PE;
+
+            // UI Updates
+            document.getElementById('res_total_er').innerText = Total_ER.toLocaleString('zh-CN', {maximumFractionDigits: 2});
+            document.getElementById('res_total_be').innerText = Total_BE.toLocaleString('zh-CN', {maximumFractionDigits: 2});
+            document.getElementById('res_total_pe').innerText = Total_PE.toLocaleString('zh-CN', {maximumFractionDigits: 2});
+
+            document.getElementById('res_be_ch4').innerText = Total_BE_CH4.toFixed(2);
+            document.getElementById('res_be_n2o').innerText = Total_BE_N2O.toFixed(2);
+            document.getElementById('res_be_elec').innerText = Total_BE_Elec.toFixed(2);
+
+            document.getElementById('res_pe_leak').innerText = Total_PE_AD_Leak.toFixed(2);
+            document.getElementById('res_pe_ch4').innerText = Total_PE_CH4_Treat.toFixed(2);
+            document.getElementById('res_pe_n2o').innerText = Total_PE_N2O_Treat.toFixed(2);
+            document.getElementById('res_pe_ec').innerText = Total_PE_Elec.toFixed(2);
+            document.getElementById('res_pe_trans').innerText = PE_Trans.toFixed(2);
+            
+            // Dynamic labels
+            document.getElementById('res_n2o_param_display').innerText = `(使用EF=${Config.ef_n2o_d}, 挥发率=${Project_F_gas})`;
+
+            document.getElementById('results-area').classList.remove('hidden');
+            window.scrollTo({ top: document.body.scrollHeight, behavior: 'smooth' });
+        }
+
+        initTable();
+    </script>
+</body>
+</html>
